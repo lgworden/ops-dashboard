@@ -373,6 +373,32 @@
   }
   .add-item-btn:hover{background:var(--teal-tint);}
 
+  .card-remove-btn{
+    flex:0 0 auto;
+    background:none;
+    border:none;
+    color:inherit;
+    font-size:14px;
+    line-height:1;
+    opacity:.7;
+    cursor:pointer;
+    padding:2px 4px;
+    border-radius:4px;
+  }
+  .card-remove-btn:hover{opacity:1;background:rgba(0,0,0,.18);}
+  .add-card-btn{
+    font-size:12px;
+    font-weight:600;
+    color:var(--teal);
+    background:none;
+    border:1px dashed var(--teal-line);
+    border-radius:6px;
+    padding:5px 12px;
+    cursor:pointer;
+    margin:-6px 0 18px;
+  }
+  .add-card-btn:hover{background:var(--teal-tint);}
+
   .section-divider{
     font-size:13px;
     font-weight:700;
@@ -705,19 +731,26 @@
         </div>
         <div class="priority-text" id="today-actions"></div>
         <div class="priority-text" id="important-links" style="display:none;"></div>
-        <div class="hub-team-panel" id="hub-team" style="display:none;"></div>
+        <div id="hub-wrap" style="display:none;">
+          <div class="hub-team-panel" id="hub-team"></div>
+          <button type="button" class="add-card-btn" data-add-card="hubTeam" style="margin-top:12px;">+ Add card</button>
+        </div>
       </div>
 
       <div id="board-sections">
       <div class="grid" id="grid-row1"></div>
+      <button type="button" class="add-card-btn" data-add-card="row1">+ Add card</button>
       <div class="section-divider">PMO Items</div>
       <div class="grid" id="grid-row2"></div>
       <div class="grid" id="grid-row3"></div>
+      <button type="button" class="add-card-btn" data-add-card="row3">+ Add card</button>
       <div class="section-divider">Initiative Updates</div>
       <div class="grid" id="grid-row4"></div>
       <div class="grid" id="grid-row5"></div>
+      <button type="button" class="add-card-btn" data-add-card="row5">+ Add card</button>
       <div class="section-divider">Sub Market Leads</div>
       <div class="grid" id="grid-row6"></div>
+      <button type="button" class="add-card-btn" data-add-card="row6">+ Add card</button>
 
       <div class="archive-section">
         <details class="archive-details" id="completed-details">
@@ -828,11 +861,16 @@
     if(!d.importantLinks){ d.importantLinks = []; }
   }
   function ensureHubTeam(d){
-    if(!d.hubTeam || !d.hubTeam.length){
-      d.hubTeam = [ { id: uid(), key: "my", title: "My Action Items", tone: "teal", items: [] } ];
+    if(!d.hubTeam){
+      d.hubTeam = [
+        { id: uid(), key: "my", title: "My Action Items", tone: "teal", items: [] },
+        { id: uid(), key: "review", title: "Awaiting Review", tone: "gold", items: [] }
+      ];
+      return;
     }
-    if(!d.hubTeam.some(s => s.key === "my")){ d.hubTeam[0].key = "my"; }
-    if(!d.hubTeam.some(s => s.key === "review")){
+    // Earlier version: a single unkeyed "My Action Items" card. Upgrade it once.
+    if(d.hubTeam.length === 1 && !d.hubTeam[0].key && d.hubTeam[0].title === "My Action Items"){
+      d.hubTeam[0].key = "my";
       d.hubTeam.push({ id: uid(), key: "review", title: "Awaiting Review", tone: "gold", items: [] });
     }
   }
@@ -1568,9 +1606,21 @@
     return ul;
   }
 
-  function makeCard(section){
+  function hubStarEnabled(){
+    const hub = data.hubTeam || [];
+    return hub.some(s => s.key === "my") && hub.some(s => s.key === "review");
+  }
+
+  function countSectionItems(items){
+    let n = 0;
+    (items || []).forEach(i=>{ n += 1 + countSectionItems(i.sub); });
+    return n;
+  }
+
+  function makeCard(section, sections){
     const card = document.createElement("div");
     card.className = "card";
+    card.dataset.id = section.id;
 
     const head = document.createElement("div");
     head.className = "card-head";
@@ -1587,10 +1637,28 @@
     headText.addEventListener("keydown", (e)=>{ if(e.key==="Enter"){e.preventDefault(); headText.blur();} });
     head.appendChild(headText);
 
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "card-remove-btn";
+    removeBtn.title = "Remove card";
+    removeBtn.textContent = "✕";
+    removeBtn.addEventListener("click", ()=>{
+      const n = countSectionItems(section.items);
+      const msg = n > 0
+        ? 'Remove the card "' + section.title + '" and its ' + n + ' item' + (n === 1 ? "" : "s") + '? This can\'t be undone.'
+        : 'Remove the card "' + section.title + '"?';
+      if(!confirm(msg)) return;
+      const i = sections.indexOf(section);
+      if(i !== -1){ sections.splice(i, 1); }
+      scheduleSave();
+      render();
+    });
+    head.appendChild(removeBtn);
+
     const body = document.createElement("div");
     body.className = "card-body";
 
-    const list = buildItemList(section.items, 0, section.key);
+    const list = buildItemList(section.items, 0, hubStarEnabled() ? section.key : null);
     body.appendChild(list);
 
     const addBtn = document.createElement("button");
@@ -1611,8 +1679,31 @@
   function renderGrid(containerId, sections){
     const el = document.getElementById(containerId);
     el.innerHTML = "";
-    sections.forEach(s => el.appendChild(makeCard(s)));
+    sections.forEach(s => el.appendChild(makeCard(s, sections)));
   }
+
+  function addCard(rowKey){
+    data[rowKey] = data[rowKey] || [];
+    const sections = data[rowKey];
+    const last = sections[sections.length - 1];
+    const section = { id: uid(), title: "New card", tone: (last && last.tone) || "teal", items: [] };
+    sections.push(section);
+    scheduleSave();
+    render();
+    const head = document.querySelector('.card[data-id="' + section.id + '"] .head-text');
+    if(head){
+      head.scrollIntoView({block:"nearest"});
+      head.focus();
+      const range = document.createRange();
+      range.selectNodeContents(head);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+  document.querySelectorAll("[data-add-card]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{ addCard(btn.dataset.addCard); });
+  });
 
   function bindTopFields(){
     const titleEl = document.getElementById("title-text");
@@ -1824,7 +1915,7 @@
 
   function bindPriorityTabs(){
     const tabs = document.querySelectorAll(".priority-tab");
-    const panels = { today: document.getElementById("today-actions"), links: document.getElementById("important-links"), hub: document.getElementById("hub-team") };
+    const panels = { today: document.getElementById("today-actions"), links: document.getElementById("important-links"), hub: document.getElementById("hub-wrap") };
     tabs.forEach(tab=>{
       tab.addEventListener("click", ()=>{
         tabs.forEach(t => t.classList.toggle("active", t === tab));
