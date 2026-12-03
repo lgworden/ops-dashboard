@@ -153,6 +153,8 @@
   .today-list li{font-size:13px;color:var(--ink);}
   .today-empty{color:#b7a56b;font-size:13px;}
 
+  .hub-team-panel{max-width:520px;}
+
   .links-list{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;}
   .link-row{display:flex;align-items:center;gap:8px;padding:2px 4px;border-radius:6px;}
   .link-row:hover{background:var(--teal-tint);}
@@ -692,9 +694,11 @@
         <div class="priority-tabs">
           <button type="button" class="priority-tab active" data-tab="today">Today's Action Items</button>
           <button type="button" class="priority-tab" data-tab="links">Important Links</button>
+          <button type="button" class="priority-tab" data-tab="hub">Hub Team</button>
         </div>
         <div class="priority-text" id="today-actions"></div>
         <div class="priority-text" id="important-links" style="display:none;"></div>
+        <div class="hub-team-panel" id="hub-team" style="display:none;"></div>
       </div>
 
       <div class="grid" id="grid-row1"></div>
@@ -814,6 +818,11 @@
   function ensureImportantLinks(d){
     if(!d.importantLinks){ d.importantLinks = []; }
   }
+  function ensureHubTeam(d){
+    if(!d.hubTeam || !d.hubTeam.length){
+      d.hubTeam = [ { id: uid(), title: "My Action Items", tone: "teal", items: [] } ];
+    }
+  }
   function ensureSubMarketLeadsCategory(d){
     if(!d.row6){
       d.row6 = [
@@ -889,11 +898,12 @@
   }
   function migrateData(d){
     ensureImportantLinks(d);
+    ensureHubTeam(d);
     ensureSubMarketLeadsCategory(d);
     ensureCallActionItems(d);
     ensureTechToneGreen(d);
     ensureInitiativeOrder(d);
-    ['row1','row2','row3','row4','row5','row6'].forEach(rowKey=>{
+    ['row1','row2','row3','row4','row5','row6','hubTeam'].forEach(rowKey=>{
       (d[rowKey]||[]).forEach(section=>{
         (section.items||[]).forEach(ensureItemDefaults);
       });
@@ -907,6 +917,7 @@
       week: "Week of Sept 21",
       lead: "Belle",
       importantLinks: [],
+      hubTeam: [ { id: uid(), title: "My Action Items", tone: "teal", items: [] } ],
       row1: [
         {
           id: uid(), title: "Discussion Items", tone: "gold",
@@ -1592,7 +1603,7 @@
     const container = document.getElementById("today-actions");
     const today = todayISO();
     const items = [];
-    ['row1','row2','row3','row4','row5','row6'].forEach(rowKey=>{
+    ['row1','row2','row3','row4','row5','row6','hubTeam'].forEach(rowKey=>{
       (data[rowKey] || []).forEach(section=>{ collectDueToday(section.items, today, items); });
     });
 
@@ -1773,7 +1784,7 @@
 
   function bindPriorityTabs(){
     const tabs = document.querySelectorAll(".priority-tab");
-    const panels = { today: document.getElementById("today-actions"), links: document.getElementById("important-links") };
+    const panels = { today: document.getElementById("today-actions"), links: document.getElementById("important-links"), hub: document.getElementById("hub-team") };
     tabs.forEach(tab=>{
       tab.addEventListener("click", ()=>{
         tabs.forEach(t => t.classList.toggle("active", t === tab));
@@ -1849,7 +1860,7 @@
   function renderArchiveSections(){
     const completed = [];
     const archived = [];
-    ['row1','row2','row3','row4','row5','row6'].forEach(rowKey=>{
+    ['row1','row2','row3','row4','row5','row6','hubTeam'].forEach(rowKey=>{
       (data[rowKey] || []).forEach(section=>{
         collectCompleted(section.items, section.title, completed);
         collectArchived(section.items, section.title, archived);
@@ -1863,6 +1874,7 @@
     bindTopFields();
     renderTodayActions();
     renderImportantLinks();
+    renderGrid("hub-team", data.hubTeam);
     renderGrid("grid-row1", data.row1);
     renderGrid("grid-row2", data.row2);
     renderGrid("grid-row3", data.row3);
