@@ -153,7 +153,14 @@
   .today-list li{font-size:13px;color:var(--ink);}
   .today-empty{color:#b7a56b;font-size:13px;}
 
-  .hub-team-panel{max-width:520px;}
+  .hub-team-panel{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:16px;
+    align-items:start;
+  }
+  @media (max-width:820px){ .hub-team-panel{grid-template-columns:1fr;} }
+  .star-btn.starred{color:var(--gold-dark);}
 
   .links-list{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;}
   .link-row{display:flex;align-items:center;gap:8px;padding:2px 4px;border-radius:6px;}
@@ -822,7 +829,11 @@
   }
   function ensureHubTeam(d){
     if(!d.hubTeam || !d.hubTeam.length){
-      d.hubTeam = [ { id: uid(), title: "My Action Items", tone: "teal", items: [] } ];
+      d.hubTeam = [ { id: uid(), key: "my", title: "My Action Items", tone: "teal", items: [] } ];
+    }
+    if(!d.hubTeam.some(s => s.key === "my")){ d.hubTeam[0].key = "my"; }
+    if(!d.hubTeam.some(s => s.key === "review")){
+      d.hubTeam.push({ id: uid(), key: "review", title: "Awaiting Review", tone: "gold", items: [] });
     }
   }
   function ensureSubMarketLeadsCategory(d){
@@ -919,7 +930,10 @@
       week: "Week of Sept 21",
       lead: "Belle",
       importantLinks: [],
-      hubTeam: [ { id: uid(), title: "My Action Items", tone: "teal", items: [] } ],
+      hubTeam: [
+        { id: uid(), key: "my", title: "My Action Items", tone: "teal", items: [] },
+        { id: uid(), key: "review", title: "Awaiting Review", tone: "gold", items: [] }
+      ],
       row1: [
         {
           id: uid(), title: "Discussion Items", tone: "gold",
@@ -1315,7 +1329,19 @@
     }catch(e){ /* transient network error, ignore */ }
   }
 
-  function makeItemRow(item, items, idx){
+  function moveHubItem(item, fromKey, toKey){
+    const from = (data.hubTeam || []).find(s => s.key === fromKey);
+    const to = (data.hubTeam || []).find(s => s.key === toKey);
+    if(!from || !to) return;
+    const i = from.items.indexOf(item);
+    if(i === -1) return;
+    from.items.splice(i, 1);
+    to.items.push(item);
+    scheduleSave();
+    render();
+  }
+
+  function makeItemRow(item, items, idx, hubKey){
     const li = document.createElement("li");
     li.className = "item-row";
     li.dataset.id = item.id;
@@ -1485,6 +1511,18 @@
       render();
     });
 
+    if(hubKey){
+      const starred = hubKey === "review";
+      const starBtn = document.createElement("button");
+      starBtn.className = "icon-btn star-btn" + (starred ? " starred" : "");
+      starBtn.type = "button";
+      starBtn.title = starred ? "Move back to My Action Items" : "Star: move to Awaiting Review";
+      starBtn.textContent = starred ? "★" : "☆";
+      starBtn.addEventListener("click", ()=>{
+        moveHubItem(item, hubKey, starred ? "my" : "review");
+      });
+      actions.appendChild(starBtn);
+    }
     actions.appendChild(upBtn);
     actions.appendChild(downBtn);
     actions.appendChild(addSubBtn);
@@ -1514,13 +1552,13 @@
     return true;
   }
 
-  function buildItemList(items, depth){
+  function buildItemList(items, depth, hubKey){
     depth = depth || 0;
     const ul = document.createElement("ul");
     ul.className = "item-list" + (depth > 0 ? " sub" : "");
     items.forEach((item, idx)=>{
       if(item.done || item.archived){ return; }
-      const row = makeItemRow(item, items, idx);
+      const row = makeItemRow(item, items, idx, depth === 0 ? hubKey : null);
       ul.appendChild(row);
       if(item.sub && item.sub.length){
         const subList = buildItemList(item.sub, depth + 1);
@@ -1552,7 +1590,7 @@
     const body = document.createElement("div");
     body.className = "card-body";
 
-    const list = buildItemList(section.items);
+    const list = buildItemList(section.items, 0, section.key);
     body.appendChild(list);
 
     const addBtn = document.createElement("button");
