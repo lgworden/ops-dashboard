@@ -701,6 +701,7 @@
         <div class="hub-team-panel" id="hub-team" style="display:none;"></div>
       </div>
 
+      <div id="board-sections">
       <div class="grid" id="grid-row1"></div>
       <div class="section-divider">PMO Items</div>
       <div class="grid" id="grid-row2"></div>
@@ -720,6 +721,7 @@
           <summary class="archive-summary">Archived Items (<span id="archived-count">0</span>)</summary>
           <div class="archive-list" id="archived-list"></div>
         </details>
+      </div>
       </div>
 
       <div class="footer-bar">
@@ -1791,6 +1793,7 @@
         Object.keys(panels).forEach(key=>{
           panels[key].style.display = (key === tab.dataset.tab) ? "" : "none";
         });
+        document.getElementById("board-sections").style.display = (tab.dataset.tab === "hub") ? "none" : "";
       });
     });
   }
